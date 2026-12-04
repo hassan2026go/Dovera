@@ -21,7 +21,7 @@ let audioChunks = [];
 let callInterval = null;
 let activeCallStream = null;
 let isMuted = false;
-let realtimeUnsubscribed = false;
+let realtimeSubscribed = false;
 
 function normalizePhone(rawPhone) {
   let cleaned = (rawPhone || "").trim().replace(/[^\d+]/g, "");
@@ -177,21 +177,19 @@ async function showMainScreen() {
 }
 
 async function startRealtimeSync() {
-  if (!rtdb || !currentUser || !currentUser.id || realtimeUnsubscribed) return;
-  realtimeUnsubscribed = true;
+  if (!rtdb || !currentUser || !currentUser.id || realtimeSubscribed) return;
+  realtimeSubscribed = true;
 
   const myKey = sanitizeKey(currentUser.id);
 
-  // نشر بيانات المستخدم وحالته
   await rtdb.ref(`users/${myKey}`).set({
     id: currentUser.id,
     name: currentUser.name,
     about: currentUser.about || "متاح",
     online: true,
     lastSeen: Date.now()
-  });
+  }).catch(() => {});
 
-  // الاستماع للرسائل الواردة إلى رقمي
   rtdb.ref(`inbox/${myKey}`).on("child_added", async (snapshot) => {
     const incoming = snapshot.val();
     if (!incoming || !incoming.msgId) return;
@@ -236,7 +234,6 @@ async function startRealtimeSync() {
       }
     }
 
-    // إزالة الرسالة من صندوق الانتظار بعد استلامها
     snapshot.ref.remove().catch(() => {});
   });
 }
@@ -785,7 +782,7 @@ function bindEvents() {
     if (!confirm("هل تريد تسجيل الخروج؟")) return;
     await dbClear("profile");
     currentUser = null;
-    realtimeUnsubscribed = false;
+    realtimeSubscribed = false;
     showAuthScreen();
   });
 }
